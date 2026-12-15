@@ -4727,7 +4727,7 @@ function luApplyRemote(st){
     }
     if(!target){
       target=document.getElementById('home') || document.body;
-      floating=(target===document.body);
+      floating=true;
     }
     if(target && target!==lastParent){
       lastParent=target;
