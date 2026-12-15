@@ -4600,5 +4600,146 @@ function luApplyRemote(st){
   if(st.over) luBanner();
 }
 </script>
+
+<!-- ================= background music ================= -->
+<style id="musicCSS">
+#musicBtn{width:32px;height:32px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;padding:0;
+  border:1px solid rgba(232,200,119,.45);background:linear-gradient(180deg,rgba(38,52,78,.95),rgba(14,22,38,.95));
+  color:#f7e6b0;box-shadow:0 3px 10px rgba(0,0,0,.35);touch-action:manipulation;opacity:.72;
+  transition:transform .12s ease,box-shadow .18s ease,opacity .2s ease}
+#musicBtn:active{transform:scale(.92)}
+#musicBtn svg{width:17px;height:17px;display:block}
+#musicBtn.on{opacity:1;border-color:rgba(232,200,119,.95);box-shadow:0 0 0 2px rgba(232,200,119,.16),0 3px 12px rgba(232,200,119,.3)}
+#musicBtn.busy{animation:musPulse .9s ease-in-out infinite}
+@keyframes musPulse{0%,100%{opacity:.5}50%{opacity:1}}
+#musicBtn.floating{position:fixed;top:calc(10px + var(--safe-t));left:8px;z-index:65}
+@media (min-width:700px){#musicBtn.floating{top:calc(14px + var(--safe-t));left:14px}}
+#topbar{gap:6px}
+</style>
+<script id="musicJS">
+(function(){
+  'use strict';
+  var TRACKS=[
+    {src:'el-hob-elly-kan.mp3', name:'ميادة الحناوي — الحب اللي كان'},
+    {src:'amma-brawah.mp3',     name:'نجاة الصغير — أما براوه'}
+  ];
+  var KEY_ON='lulaMusicOn', KEY_TRACK='lulaMusicTrack';
+  var NOTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>';
+  var MUTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M3.5 3.5l17 17"/></svg>';
+
+  function say(t){ try{ if(typeof toast==='function') toast(t); }catch(e){} }
+
+  var audio=new Audio();
+  audio.preload='none';
+  audio.volume=0.45;
+
+  var idx=0;
+  try{ idx=parseInt(localStorage.getItem(KEY_TRACK)||'0',10)||0; }catch(e){}
+  idx=((idx%TRACKS.length)+TRACKS.length)%TRACKS.length;
+
+  var playing=false, loaded='', started=false, wantOn=true;
+  try{ wantOn=(localStorage.getItem(KEY_ON)!=='0'); }catch(e){}
+
+  var btn=document.createElement('button');
+  btn.id='musicBtn'; btn.type='button'; btn.className='floating';
+  btn.innerHTML=MUTE;
+  btn.setAttribute('aria-label','تشغيل الموسيقى');
+  btn.setAttribute('aria-pressed','false');
+  btn.innerHTML=MUTE;
+  document.body.appendChild(btn);
+
+  function render(){
+    btn.innerHTML = playing ? NOTE : MUTE;
+    btn.classList.toggle('on', playing);
+    btn.setAttribute('aria-pressed', playing?'true':'false');
+    btn.setAttribute('aria-label', playing?'إيقاف الموسيقى':'تشغيل الموسيقى');
+  }
+  function remember(){
+    try{ localStorage.setItem(KEY_ON, wantOn?'1':'0'); localStorage.setItem(KEY_TRACK, String(idx)); }catch(e){}
+  }
+  function play(quiet){
+    var t=TRACKS[idx];
+    if(loaded!==t.src){ audio.src=t.src; loaded=t.src; }
+    btn.classList.add('busy');
+    var p;
+    try{ p=audio.play(); }catch(e){ p=null; }
+    if(p&&p.catch){ p.catch(function(){ btn.classList.remove('busy'); playing=false; render(); }); }
+    if(!quiet) say('🎵 '+t.name);
+  }
+  function pause(){ try{ audio.pause(); }catch(e){} }
+  function setTrack(i, autoplay){
+    idx=((i%TRACKS.length)+TRACKS.length)%TRACKS.length;
+    audio.pause();
+    loaded='';
+    try{ audio.removeAttribute('src'); audio.load(); }catch(e){}
+    remember();
+    if(autoplay) play(); else { playing=false; render(); say('🎵 '+TRACKS[idx].name); }
+  }
+
+  audio.addEventListener('playing', function(){ playing=true; btn.classList.remove('busy'); render(); });
+  audio.addEventListener('pause',   function(){ playing=false; btn.classList.remove('busy'); render(); });
+  audio.addEventListener('waiting', function(){ btn.classList.add('busy'); });
+  audio.addEventListener('ended',   function(){ setTrack(idx+1, true); });
+  audio.addEventListener('error',   function(){ if(!loaded) return; btn.classList.remove('busy'); playing=false; render(); });
+
+  /* شغّل من أول لمسة في الصفحة (المتصفحات بتمنع التشغيل التلقائي) */
+  function firstGesture(e){
+    if(started) return;
+    if(e && e.target && (e.target===btn || btn.contains(e.target))) return;
+    started=true;
+    if(wantOn) play(true);
+  }
+  document.addEventListener('pointerdown', firstGesture, true);
+  document.addEventListener('keydown', firstGesture, true);
+
+  var pressTimer=null, longFired=false;
+  function clearPress(){ if(pressTimer){ clearTimeout(pressTimer); pressTimer=null; } }
+  btn.addEventListener('pointerdown', function(){
+    longFired=false; started=true;
+    clearPress();
+    pressTimer=setTimeout(function(){
+      longFired=true;
+      setTrack(idx+1, !audio.paused);
+    }, 700);
+  });
+  btn.addEventListener('pointerup', clearPress);
+  btn.addEventListener('pointercancel', clearPress);
+  btn.addEventListener('pointerleave', clearPress);
+  btn.addEventListener('click', function(e){
+    if(longFired){ longFired=false; e.preventDefault(); return; }
+    started=true;
+    if(audio.paused){ wantOn=true; play(); } else { wantOn=false; pause(); }
+    remember();
+  });
+  btn.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+  /* نفس الزرار بيتنقل لأعلى يسار أي شاشة (الرئيسية / لولاميزا / ضومنة / سكرو / لودو) */
+  var lastParent=null;
+  function shown(id){ var el=document.getElementById(id); return !!(el && el.classList.contains('show')); }
+  function place(){
+    var target=null, floating=false;
+    if(shown('dom')){ target=document.querySelector('#dom .dtop'); }
+    else if(shown('skr')){ target=document.querySelector('#skr .sktop'); }
+    else if(shown('lud')){ target=document.querySelector('#lud .lutop'); }
+    else {
+      var hud=document.getElementById('hud');
+      if(hud && !hud.classList.contains('hidden')) target=document.getElementById('topbar');
+    }
+    if(!target){
+      target=document.getElementById('home') || document.body;
+      floating=(target===document.body);
+    }
+    if(target && target!==lastParent){
+      lastParent=target;
+      target.appendChild(btn);
+      btn.classList.toggle('floating', floating);
+    }
+  }
+  place();
+  setInterval(place, 350);
+  render();
+})();
+</script>
+
 </body>
 </html>
